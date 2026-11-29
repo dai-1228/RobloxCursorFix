@@ -16,20 +16,22 @@ class RobloxCursorFix
     // Constants
     const int SM_CXSCREEN = 0;
     const int SM_CYSCREEN = 1;
-    const int VK_OEM_3 = 0xC0; // Backtick (`) / tilde key
+    const int VK_CONTROL = 0x11;
+    const int VK_MENU = 0x12; // Alt key
+    const int VK_S = 0x53;    // S key
     const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     const uint MOUSEEVENTF_RIGHTUP = 0x0010;
     const int SW_HIDE = 0;
 
     // State
-    static bool running = true;
-    static bool enabled = false;
+    static volatile bool running = true;
+    static volatile bool enabled = false;
     static Process magnifierProcess = null;
 
     static void Main()
     {
-        Console.WriteLine("Backtick (`) toggle cursor lock started");
-        Console.WriteLine("Press ` to toggle ON/OFF");
+        Console.WriteLine("Ctrl + Alt + S toggle cursor lock started");
+        Console.WriteLine("Press Ctrl + Alt + S to toggle ON/OFF");
 
         try
         {
@@ -41,24 +43,30 @@ class RobloxCursorFix
                 UseShellExecute = false
             });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-
         }
 
         new Thread(KeyListener) { IsBackground = true }.Start();
         new Thread(RobloxWatcher) { IsBackground = true }.Start();
 
+        int centerX = GetSystemMetrics(SM_CXSCREEN) / 2;
+        int centerY = GetSystemMetrics(SM_CYSCREEN) / 2;
+        int tick = 0;
+
         while (running)
         {
             if (enabled)
             {
-                int centerX = GetSystemMetrics(SM_CXSCREEN) / 2;
-                int centerY = GetSystemMetrics(SM_CYSCREEN) / 2;
+                if ((tick++ & 63) == 0)
+                {
+                    centerX = GetSystemMetrics(SM_CXSCREEN) / 2;
+                    centerY = GetSystemMetrics(SM_CYSCREEN) / 2;
+                }
                 SetCursorPos(centerX, centerY);
             }
 
-            Thread.Sleep(5);
+            Thread.Sleep(1);
         }
     }
 
@@ -68,9 +76,12 @@ class RobloxCursorFix
 
         while (running)
         {
-            bool backtickPressed = (GetAsyncKeyState(VK_OEM_3) & 0x8000) != 0;
+            bool comboPressed =
+                (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 &&
+                (GetAsyncKeyState(VK_MENU) & 0x8000) != 0 &&
+                (GetAsyncKeyState(VK_S) & 0x8000) != 0;
 
-            if (backtickPressed && !lastState)
+            if (comboPressed && !lastState)
             {
                 enabled = !enabled;
 
@@ -84,8 +95,8 @@ class RobloxCursorFix
                 }
             }
 
-            lastState = backtickPressed;
-            Thread.Sleep(50);
+            lastState = comboPressed;
+            Thread.Sleep(10);
         }
     }
 
@@ -113,7 +124,7 @@ class RobloxCursorFix
                     }
                 }
 
-                // 👇 Continuously hide Magnifier while Roblox is running
+                // Continuously hide Magnifier while Roblox is running
                 while (robloxRunning)
                 {
                     IntPtr hWnd = FindWindow("MagUIClass", null);
@@ -122,7 +133,7 @@ class RobloxCursorFix
                         ShowWindow(hWnd, SW_HIDE);
                     }
 
-                    Thread.Sleep(100); // check 10x per second
+                    Thread.Sleep(50);
 
                     // Re-check Roblox state
                     robloxRunning =
@@ -130,7 +141,7 @@ class RobloxCursorFix
                         Process.GetProcessesByName("Roblox").Length > 0;
                 }
 
-                // Roblox closed → kill Magnifier
+                // Roblox closed -> kill Magnifier
                 if (magnifierProcess != null && !magnifierProcess.HasExited)
                 {
                     try
@@ -143,7 +154,7 @@ class RobloxCursorFix
                 }
             }
 
-            Thread.Sleep(1000); // check Roblox state every second
+            Thread.Sleep(500);
         }
     }
 }
