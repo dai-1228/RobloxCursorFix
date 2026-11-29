@@ -29,8 +29,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $csFile = Get-ChildItem -Filter "*.cs" | Select-Object -First 1
-          & "${{ steps.find-csc.outputs.csc_path }}" /nologo /optimize+ /platform:x64 /target:exe /out:dist/RobloxCursorFix.exe $csFile.FullName
+          $csFiles = Get-ChildItem -Path . -Filter "*.cs" -File -Recurse | Where-Object { $_.FullName -notmatch "[\\/](bin|obj|dist)[\\/]" } | Select-Object -ExpandProperty FullName
+          if (-not $csFiles -or $csFiles.Count -eq 0) {
+            throw "No .cs source files found in repository."
+          }
+          & "${{ steps.find-csc.outputs.csc_path }}" /nologo /optimize+ /platform:x64 /target:exe /out:dist/RobloxCursorFix.exe $csFiles
 
       - name: Upload Compiled EXE Artifact
         uses: actions/upload-artifact@v4
