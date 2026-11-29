@@ -1,0 +1,40 @@
+name: Build RobloxCursorFix
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate C# Compiler (csc.exe)
+        id: find-csc
+        shell: pwsh
+        run: |
+          $csc = Get-ChildItem -Path "C:\Windows\Microsoft.NET\Framework64" -Filter "csc.exe" -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $csc) {
+            throw "csc.exe not found"
+          }
+          echo "csc_path=$($csc.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Compile Optimized Executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $csFile = Get-ChildItem -Filter "*.cs" | Select-Object -First 1
+          & "${{ steps.find-csc.outputs.csc_path }}" /nologo /optimize+ /platform:x64 /target:exe /out:dist/RobloxCursorFix.exe $csFile.FullName
+
+      - name: Upload Compiled EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RobloxCursorFix-win64
+          path: dist/RobloxCursorFix.exe
+          if-no-files-found: error
